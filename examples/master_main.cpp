@@ -27,6 +27,7 @@ const Timer_A_UpModeConfig upConfig0 =
 };
 
 uint32_t slave_address = 0x48;
+uint8_t tx_msg[2] = {12, 34};
 
 int main(void){
 	MAP_WDT_A_holdTimer();
@@ -47,10 +48,8 @@ int main(void){
 
     puts("start");
 
-    uint8_t msg[2] = {12, 34};
-
     I2CB0.i2cMasterSelectSlave(slave_address);
-    I2CB0.i2cMasterWriteBytes(msg, 2);
+    I2CB0.i2cMasterWriteBytes(tx_msg, 2);
 
 	while(1){}
 }

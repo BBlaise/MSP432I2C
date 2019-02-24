@@ -69,14 +69,18 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SDA[0], SDA[1], GPIO_PRIMARY_MODULE_FUNCTION);
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SCL[0], SCL[1], GPIO_PRIMARY_MODULE_FUNCTION);
 
-    if(mode == 1){
+    if(mode == master){
         MAP_I2C_initMaster(base, &config);
-        MAP_I2C_enableInterrupt(EUSCI_B0_BASE, EUSCI_B_I2C_TRANSMIT_INTERRUPT0 + EUSCI_B_I2C_NAK_INTERRUPT);
+        MAP_I2C_enableInterrupt(base, tx_interrupt);
+        //MAP_I2C_enableInterrupt(base, rx_interrupt);
+        MAP_I2C_enableInterrupt(base, EUSCI_B_I2C_NAK_INTERRUPT);
 
     }
-    else if(mode == 0){
-        MAP_I2C_initSlave(base, address, EUSCI_B_I2C_OWN_ADDRESS_OFFSET0, EUSCI_B_I2C_OWN_ADDRESS_ENABLE);
+    else if(mode == slave){
         I2CMSP::address = 0x48;
+        MAP_I2C_initSlave(base, address, EUSCI_B_I2C_OWN_ADDRESS_OFFSET0, EUSCI_B_I2C_OWN_ADDRESS_ENABLE);
+        MAP_I2C_enableInterrupt(base, rx_interrupt);
+        MAP_I2C_enableInterrupt(base, tx_interrupt);
     }
     else{
         printf("ERROR: mode must be 1 (master) or 0 (slave)");
@@ -84,8 +88,7 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
 
     MAP_I2C_enableModule(base);
     MAP_I2C_clearInterruptFlag(EUSCI_B0_BASE, tx_interrupt + rx_interrupt + EUSCI_B_I2C_NAK_INTERRUPT);
-
-    MAP_Interrupt_enableInterrupt(INT_EUSCIB0);
+    MAP_Interrupt_enableInterrupt(serial_interrupt);
 }
 
 I2CMSP::~I2CMSP(){
