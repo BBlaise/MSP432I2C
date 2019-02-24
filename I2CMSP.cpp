@@ -1,11 +1,12 @@
 /*
- * I2C_MSP.cpp
+ * I2CMSP.cpp
  *
  *  Created on: Feb 19, 2019
  *      Author: bb
  */
 
-#include "I2C_MSP.h"
+#include "I2CMSP.h"
+
 #include "msp.h"
 #include "driverlib.h"
 
@@ -13,86 +14,101 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+extern int master = 1;
+extern int slave = 0;
+
 //#include "utility_functions.h"
 
-I2C_MSP::I2C_MSP(uint32_t base_, const eUSCI_I2C_MasterConfig* config_){
-    I2C_MSP::base = base_;
-    I2C_MSP::config = *config_;
-    I2C_MSP::temp_timeout = 1000;
-    I2C_MSP::nak_interrupt = EUSCI_B_I2C_NAK_INTERRUPT;
+I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_){
+    I2CMSP::base = base_;
+    I2CMSP::mode = mode_;
+    I2CMSP::config = *config_;
+    I2CMSP::temp_timeout = 1000;
+    I2CMSP::nak_interrupt = EUSCI_B_I2C_NAK_INTERRUPT;
 
     //switch case to change SDA and SCK depending on base
     switch(base){
         case EUSCI_B0_BASE:
-            I2C_MSP::instance = EUSCI_B0;
-            I2C_MSP::SDA[0] = {GPIO_PORT_P1};
-            I2C_MSP::SDA[1] = {GPIO_PIN6};
-            I2C_MSP::SCL[0] = {GPIO_PORT_P1};
-            I2C_MSP::SCL[1] = {GPIO_PIN7};
-            I2C_MSP::serial_interrupt = INT_EUSCIB0;
-            I2C_MSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT0;
+            I2CMSP::instance = EUSCI_B0;
+            I2CMSP::SDA[0] = {GPIO_PORT_P1};
+            I2CMSP::SDA[1] = {GPIO_PIN6};
+            I2CMSP::SCL[0] = {GPIO_PORT_P1};
+            I2CMSP::SCL[1] = {GPIO_PIN7};
+            I2CMSP::serial_interrupt = INT_EUSCIB0;
+            I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT0;
             //break;
         case EUSCI_B1_BASE:
-            I2C_MSP::instance = EUSCI_B1;
-            I2C_MSP::SDA[0] = {GPIO_PORT_P6};
-            I2C_MSP::SDA[1] = {GPIO_PIN4};
-            I2C_MSP::SCL[0] = {GPIO_PORT_P6};
-            I2C_MSP::SCL[1] = {GPIO_PIN5};
-            I2C_MSP::serial_interrupt = INT_EUSCIB1;
-            I2C_MSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT0;
+            I2CMSP::instance = EUSCI_B1;
+            I2CMSP::SDA[0] = {GPIO_PORT_P6};
+            I2CMSP::SDA[1] = {GPIO_PIN4};
+            I2CMSP::SCL[0] = {GPIO_PORT_P6};
+            I2CMSP::SCL[1] = {GPIO_PIN5};
+            I2CMSP::serial_interrupt = INT_EUSCIB1;
+            I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT1;
             //break;
         case EUSCI_B2_BASE:
-            I2C_MSP::instance = EUSCI_B2;
-            I2C_MSP::SDA[0] = {GPIO_PORT_P3};
-            I2C_MSP::SDA[1] = {GPIO_PIN6};
-            I2C_MSP::SCL[0] = {GPIO_PORT_P3};
-            I2C_MSP::SCL[1] = {GPIO_PIN7};
-            I2C_MSP::serial_interrupt = INT_EUSCIB2;
-            I2C_MSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT2;
+            I2CMSP::instance = EUSCI_B2;
+            I2CMSP::SDA[0] = {GPIO_PORT_P3};
+            I2CMSP::SDA[1] = {GPIO_PIN6};
+            I2CMSP::SCL[0] = {GPIO_PORT_P3};
+            I2CMSP::SCL[1] = {GPIO_PIN7};
+            I2CMSP::serial_interrupt = INT_EUSCIB2;
+            I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT2;
             //break;
         case EUSCI_B3_BASE:
-            I2C_MSP::instance = EUSCI_B3;
-            I2C_MSP::SDA[0] = {GPIO_PORT_P10};
-            I2C_MSP::SDA[1] = {GPIO_PIN2};
-            I2C_MSP::SCL[0] = {GPIO_PORT_P10};
-            I2C_MSP::SCL[1] = {GPIO_PIN3};
-            I2C_MSP::serial_interrupt = INT_EUSCIB3;
-            I2C_MSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT3;
+            I2CMSP::instance = EUSCI_B3;
+            I2CMSP::SDA[0] = {GPIO_PORT_P10};
+            I2CMSP::SDA[1] = {GPIO_PIN2};
+            I2CMSP::SCL[0] = {GPIO_PORT_P10};
+            I2CMSP::SCL[1] = {GPIO_PIN3};
+            I2CMSP::serial_interrupt = INT_EUSCIB3;
+            I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT3;
             //break;
     }
 
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SDA[0], SDA[1], GPIO_PRIMARY_MODULE_FUNCTION);
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SCL[0], SCL[1], GPIO_PRIMARY_MODULE_FUNCTION);
-    MAP_I2C_initMaster(base, &config);
+
+    if(mode == 1){
+        MAP_I2C_initMaster(base, &config);
+        MAP_I2C_enableInterrupt(EUSCI_B0_BASE, EUSCI_B_I2C_TRANSMIT_INTERRUPT0 + EUSCI_B_I2C_NAK_INTERRUPT);
+
+    }
+    else if(mode == 0){
+        MAP_I2C_initSlave(base, address, EUSCI_B_I2C_OWN_ADDRESS_OFFSET0, EUSCI_B_I2C_OWN_ADDRESS_ENABLE);
+        I2CMSP::address = 0x48;
+    }
+    else{
+        printf("ERROR: mode must be 1 (master) or 0 (slave)");
+    }
+
     MAP_I2C_enableModule(base);
     MAP_I2C_clearInterruptFlag(EUSCI_B0_BASE, tx_interrupt + rx_interrupt + EUSCI_B_I2C_NAK_INTERRUPT);
 
-    /* Enable master transmit serial_interrupt */
-    MAP_I2C_enableInterrupt(EUSCI_B0_BASE,
-            EUSCI_B_I2C_TRANSMIT_INTERRUPT0 + EUSCI_B_I2C_NAK_INTERRUPT);
     MAP_Interrupt_enableInterrupt(INT_EUSCIB0);
 }
 
-I2C_MSP::~I2C_MSP(){
-    MAP_I2C_disableModule(I2C_MSP::base);
+I2CMSP::~I2CMSP(){
+    MAP_I2C_disableModule(I2CMSP::base);
 }
 
-void I2C_MSP::i2cMasterSelectSlave(uint8_t slave_address){
+void I2CMSP::i2cMasterSelectSlave(uint8_t slave_address){
     // Transmit the slave's address
+    //MAP_I2C_setSlaveAddress(EUSCI_B0_BASE, SLAVE_ADDRESS);
     while(!(instance->IFG & 2));    // wait until ready to transmit
     instance->I2CSA = slave_address;    // set slave address
     instance->CTLW0 |= 0x0010;      // enable transmitter
     instance->CTLW0 |= 0x0002;      // generate START and send slave address
 }
 
-void I2C_MSP::i2cMasterSelectRegister(uint8_t reg){
+void I2CMSP::i2cMasterSelectRegister(uint8_t reg){
     // Transmit the slave's register address
     while(!(instance->IFG & 2));    // wait until ready to transmit
     instance->IFG &= ~2;            // clear transmit interrupt flag
     instance->TXBUF = reg;      // send memory address to slave
 }
 
-void I2C_MSP::i2cMasterWriteBytes(uint8_t msg, int n_bytes){
+void I2CMSP::i2cMasterWriteBytes(uint8_t* msg, int n_bytes){
     // Transmit n_bytes to the slave's register specified earlier followed by a stop condition
     int ii;
     for(ii = 0; ii < (n_bytes-1); ii++){
@@ -108,7 +124,7 @@ void I2C_MSP::i2cMasterWriteBytes(uint8_t msg, int n_bytes){
     instance->IFG &= ~8;            // clear STOP interrupt flag
 }
 
-bool I2C_MSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes){
+bool I2CMSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes){
     bool success = false;                // might be unnecessary to return
 
     //MAP_I2C_clearInterruptFlag(base, tx_interrupt);
@@ -131,7 +147,7 @@ bool I2C_MSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, i
     return success;
 }
 
-bool I2C_MSP::i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes_){
+bool I2CMSP::i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes_){
     const int n_bytes = n_bytes_;
 
     MAP_I2C_setSlaveAddress(base, slave_address);
@@ -160,6 +176,6 @@ bool I2C_MSP::i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t* msg, in
     return success;
 }
 
-bool I2C_MSP::i2cSlaveWrite(uint8_t reg, uint8_t*msg,  int n_bytes){
+bool I2CMSP::i2cSlaveWrite(uint8_t reg, uint8_t*msg,  int n_bytes){
     return true;
 }
