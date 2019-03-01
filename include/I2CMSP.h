@@ -28,7 +28,8 @@ public:
     void i2cMasterSelectRegister(uint8_t reg);
     void i2cMasterWriteBytes(uint8_t* msg, int n_bytes);
 
-    bool i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes);
+    void i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes);
+
     bool i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t*msg,  int n_bytes);
     bool i2cSlaveWrite(uint8_t reg, uint8_t* msg,  int n_bytes);
 

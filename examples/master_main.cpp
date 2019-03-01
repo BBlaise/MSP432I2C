@@ -26,8 +26,8 @@ const Timer_A_UpModeConfig upConfig0 =
     TIMER_A_DO_CLEAR                        // Clear value
 };
 
-uint32_t slave_address = 0x48;
-uint8_t tx_msg[2] = {12, 34};
+uint8_t tx_msg[3] = {1, 2, 3};
+int n_bytes = sizeof(tx_msg)/sizeof(tx_msg[0]);
 
 int main(void){
 	MAP_WDT_A_holdTimer();
@@ -39,17 +39,23 @@ int main(void){
 
     MAP_Timer_A_configureUpMode(TIMER_A0_BASE, &upConfig0);
     MAP_Interrupt_enableInterrupt(INT_TA0_0);
-    MAP_Timer_A_startCounter(TIMER_A0_BASE, TIMER_A_UP_MODE);
+    //MAP_Timer_A_startCounter(TIMER_A0_BASE, TIMER_A_UP_MODE);
 
     I2CMSP I2CB0(EUSCI_B0_BASE, master, &i2cConfig);
 
 	MAP_Interrupt_enableSleepOnIsrExit();
-    //MAP_Interrupt_enableMaster();
+    MAP_Interrupt_enableMaster();
 
     puts("start");
 
-    I2CB0.i2cMasterSelectSlave(slave_address);
-    I2CB0.i2cMasterWriteBytes(tx_msg, 2);
+
+    uint8_t reg = 0xFF;
+    uint8_t slave_address = 0x48;
+    //I2CB0.i2cMasterSelectSlave(slave_address);
+    //I2CB0.i2cMasterSelectRegister(reg);
+    //I2CB0.i2cMasterWriteBytes(tx_msg, 2);
+
+    I2CB0.i2cMasterWrite(slave_address, reg, tx_msg, n_bytes);
 
 	while(1){}
 }

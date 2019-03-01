@@ -87,7 +87,7 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
     }
 
     MAP_I2C_enableModule(base);
-    MAP_I2C_clearInterruptFlag(EUSCI_B0_BASE, tx_interrupt + rx_interrupt + EUSCI_B_I2C_NAK_INTERRUPT);
+    MAP_I2C_clearInterruptFlag(base, tx_interrupt + rx_interrupt + EUSCI_B_I2C_NAK_INTERRUPT);
     MAP_Interrupt_enableInterrupt(serial_interrupt);
 }
 
@@ -95,13 +95,16 @@ I2CMSP::~I2CMSP(){
     MAP_I2C_disableModule(I2CMSP::base);
 }
 
-void I2CMSP::i2cMasterSelectSlave(uint8_t slave_address){
-    // Transmit the slave's address
+void I2CMSP::i2cMasterSelectSlave(uint8_t slave_address_){
+    // Begin a transmission sequence by transmitting the slave's address
+
+    MAP_I2C_setMode(base, EUSCI_B_I2C_TRANSMIT_MODE);
     //MAP_I2C_setSlaveAddress(EUSCI_B0_BASE, SLAVE_ADDRESS);
     while(!(instance->IFG & 2));    // wait until ready to transmit
-    instance->I2CSA = slave_address;    // set slave address
+    instance->I2CSA = slave_address_;    // set slave address
     instance->CTLW0 |= 0x0010;      // enable transmitter
     instance->CTLW0 |= 0x0002;      // generate START and send slave address
+    puts("slave set");
 }
 
 void I2CMSP::i2cMasterSelectRegister(uint8_t reg){
@@ -114,40 +117,44 @@ void I2CMSP::i2cMasterSelectRegister(uint8_t reg){
 void I2CMSP::i2cMasterWriteBytes(uint8_t* msg, int n_bytes){
     // Transmit n_bytes to the slave's register specified earlier followed by a stop condition
     int ii;
-    for(ii = 0; ii < (n_bytes-1); ii++){
+    for(ii = 0; ii < (n_bytes); ii++){
         while(!(instance->IFG & 2));    // wait until ready to transmit
         instance->IFG &= ~2;            // clear transmit interrupt flag
         instance->TXBUF = msg[ii];         // send data to slave
+        puts("byte sent");
     }
 
     while(!(instance->IFG & 2));    // wait until last transmit is done
     instance->IFG &= ~2;            // clear transmit interrupt flag
     instance->CTLW0 |= 0x0004;      // send STOP
     while(instance->CTLW0 & 4);     // wait until STOP is sent
+    puts("got here");
     instance->IFG &= ~8;            // clear STOP interrupt flag
+    puts("last byte sent");
 }
 
-bool I2CMSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes){
-    bool success = false;                // might be unnecessary to return
-
+void I2CMSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes){
     //MAP_I2C_clearInterruptFlag(base, tx_interrupt);
 
-    MAP_I2C_setSlaveAddress(base, slave_address);                // set slave address
     MAP_I2C_setMode(base, EUSCI_B_I2C_TRANSMIT_MODE);      // set to write mode
+    MAP_I2C_setSlaveAddress(base, slave_address);                // set slave address
+    //MAP_I2C_setMode(base, EUSCI_B_I2C_TRANSMIT_MODE);      // set to write mode
+
+    while(MAP_I2C_masterIsStopSent(base));
     MAP_I2C_masterSendMultiByteStart(base, reg);
 
     int ii;
     for(ii = 0; ii < n_bytes; ii++){
         int i;
-        for(i = 0; i < 1000; i++){}     // delay
-        MAP_I2C_masterSendMultiByteNext(base, *msg++);         // ** dereference pointer??
-        MAP_I2C_masterSendMultiByteStop(base);              // iteratively send bytes until all have been sent
+        for(i = 0; i < 10000; i++){}     // delay
+        //MAP_I2C_masterSendMultiByteNext(base, *msg++);         // ** dereference pointer??
+        MAP_I2C_masterSendMultiByteNext(base, msg[ii]);         // ** dereference pointer??
+        puts("byte sent");
+        //MAP_I2C_masterSendMultiByteStop(base);              // iteratively send bytes until all have been sent
         //MAP_I2C_clearInterruptFlag(base, tx_interrupt);
         }
     MAP_I2C_masterSendMultiByteStop(base);
-
-    success = true;
-    return success;
+    puts("done");
 }
 
 bool I2CMSP::i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes_){
