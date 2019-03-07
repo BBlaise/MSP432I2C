@@ -7,19 +7,12 @@
 
 #include "I2CMSP.h"
 
-#include "msp.h"
-#include "driverlib.h"
-
-#include <stdint.h>
-#include <stdbool.h>
-#include <stdio.h>
-
-extern int master = 1;
-extern int slave = 0;
+extern bool i2c_master = 1;
+extern bool i2c_slave = 0;
 
 //#include "utility_functions.h"
 
-I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_){
+I2CMSP::I2CMSP(bool mode_, uint32_t base_, const eUSCI_I2C_MasterConfig* config_){
     I2CMSP::base = base_;
     I2CMSP::mode = mode_;
     I2CMSP::config = *config_;
@@ -36,7 +29,8 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
             I2CMSP::SCL[1] = {GPIO_PIN7};
             I2CMSP::serial_interrupt = INT_EUSCIB0;
             I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT0;
-            //break;
+            I2CMSP::rx_interrupt = EUSCI_B_I2C_RECEIVE_INTERRUPT0;
+            break;
         case EUSCI_B1_BASE:
             I2CMSP::instance = EUSCI_B1;
             I2CMSP::SDA[0] = {GPIO_PORT_P6};
@@ -45,7 +39,8 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
             I2CMSP::SCL[1] = {GPIO_PIN5};
             I2CMSP::serial_interrupt = INT_EUSCIB1;
             I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT1;
-            //break;
+            I2CMSP::rx_interrupt = EUSCI_B_I2C_RECEIVE_INTERRUPT1;
+            break;
         case EUSCI_B2_BASE:
             I2CMSP::instance = EUSCI_B2;
             I2CMSP::SDA[0] = {GPIO_PORT_P3};
@@ -54,7 +49,8 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
             I2CMSP::SCL[1] = {GPIO_PIN7};
             I2CMSP::serial_interrupt = INT_EUSCIB2;
             I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT2;
-            //break;
+            I2CMSP::rx_interrupt = EUSCI_B_I2C_RECEIVE_INTERRUPT2;
+            break;
         case EUSCI_B3_BASE:
             I2CMSP::instance = EUSCI_B3;
             I2CMSP::SDA[0] = {GPIO_PORT_P10};
@@ -63,32 +59,35 @@ I2CMSP::I2CMSP(uint32_t base_, int mode_, const eUSCI_I2C_MasterConfig* config_)
             I2CMSP::SCL[1] = {GPIO_PIN3};
             I2CMSP::serial_interrupt = INT_EUSCIB3;
             I2CMSP::tx_interrupt = EUSCI_B_I2C_TRANSMIT_INTERRUPT3;
-            //break;
+            I2CMSP::rx_interrupt = EUSCI_B_I2C_RECEIVE_INTERRUPT3;
+            break;
+        default:
+            puts("ERROR: invalid EUSCI base specification");
     }
 
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SDA[0], SDA[1], GPIO_PRIMARY_MODULE_FUNCTION);
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SCL[0], SCL[1], GPIO_PRIMARY_MODULE_FUNCTION);
 
-    if(mode == master){
+    if(mode == i2c_master){
         MAP_I2C_initMaster(base, &config);
         MAP_I2C_enableInterrupt(base, tx_interrupt);
         //MAP_I2C_enableInterrupt(base, rx_interrupt);
         MAP_I2C_enableInterrupt(base, EUSCI_B_I2C_NAK_INTERRUPT);
 
     }
-    else if(mode == slave){
+    else if(mode == i2c_slave){
         I2CMSP::address = 0x48;
         MAP_I2C_initSlave(base, address, EUSCI_B_I2C_OWN_ADDRESS_OFFSET0, EUSCI_B_I2C_OWN_ADDRESS_ENABLE);
         MAP_I2C_enableInterrupt(base, rx_interrupt);
         MAP_I2C_enableInterrupt(base, tx_interrupt);
     }
     else{
-        printf("ERROR: mode must be 1 (master) or 0 (slave)");
+        printf("ERROR: mode must be 1 (i2c_master) or 0 (i2c_slave)");
     }
 
     MAP_I2C_enableModule(base);
-    MAP_I2C_clearInterruptFlag(base, tx_interrupt + rx_interrupt + EUSCI_B_I2C_NAK_INTERRUPT);
-    MAP_Interrupt_enableInterrupt(serial_interrupt);
+    //MAP_I2C_clearInterruptFlag(base, tx_interrupt + rx_interrupt + EUSCI_B_I2C_NAK_INTERRUPT);
+    //MAP_Interrupt_enableInterrupt(serial_interrupt);
 }
 
 I2CMSP::~I2CMSP(){
@@ -133,6 +132,35 @@ void I2CMSP::i2cMasterWriteBytes(uint8_t* msg, int n_bytes){
     puts("last byte sent");
 }
 
+bool I2CMSP::i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t* rx_msg, int n_bytes){
+    MAP_I2C_setSlaveAddress(base, slave_address);
+    MAP_I2C_setMode(base, EUSCI_B_I2C_TRANSMIT_MODE);      // set transmit mode
+
+    bool success = false;
+    success = MAP_I2C_masterSendSingleByteWithTimeout(base, reg, temp_timeout);
+
+    //while (!(MAP_SPI_getInterruptStatus(base, tx_interrupt)));
+    int ii;
+    for(ii = 0; ii < 1000; ii++){}     // delay
+
+    if(success == true){
+        puts("reading");
+        MAP_I2C_setMode(base, EUSCI_B_I2C_RECEIVE_MODE);    // set receive mode
+        MAP_I2C_masterReceiveStart(base);      // restart
+
+        // read as many bytes are expected from the slave
+        for(ii = 0; ii < n_bytes; ii++){
+            rx_msg[ii] = MAP_I2C_masterReceiveSingleByte(base);
+        }
+        //MAP_I2C_masterReceiveMultiByteFinish(base);
+        //success = MAP_I2C_masterReceiveMultiByteFinishWithTimeout(base, &result[n_bytes-1], temp_timeout);
+        //if(success == false) puts("read error");
+    }
+    else puts("write error");
+
+    return success;
+}
+
 void I2CMSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes){
     //MAP_I2C_clearInterruptFlag(base, tx_interrupt);
 
@@ -155,35 +183,6 @@ void I2CMSP::i2cMasterWrite(uint8_t slave_address, uint8_t reg, uint8_t* msg, in
         }
     MAP_I2C_masterSendMultiByteStop(base);
     puts("done");
-}
-
-bool I2CMSP::i2cMasterRead(uint8_t slave_address, uint8_t reg, uint8_t* msg, int n_bytes_){
-    const int n_bytes = n_bytes_;
-
-    MAP_I2C_setSlaveAddress(base, slave_address);
-    MAP_I2C_setMode(base, EUSCI_B_I2C_TRANSMIT_MODE);      // set transmit mode
-
-    bool success = false;
-    success = MAP_I2C_masterSendSingleByteWithTimeout(base, reg, temp_timeout);
-
-    int ii;
-    for(ii = 0; ii < 1000; ii++){}     // delay
-
-    if(success == true){
-        MAP_I2C_setMode(base, EUSCI_B_I2C_RECEIVE_MODE);    // set receive mode
-        MAP_I2C_masterReceiveStart(base);      // restart
-
-        // read as many bytes are expected from the slave
-        for(ii = 0; ii < n_bytes; ii++){
-            msg[ii] = MAP_I2C_masterReceiveSingle(base);
-        }
-        MAP_I2C_masterReceiveMultiByteFinish(base);
-        //success = MAP_I2C_masterReceiveMultiByteFinishWithTimeout(base, &result[n_bytes-1], temp_timeout);
-        //if(success == false) puts("read error");
-    }
-    else puts("write error");
-
-    return success;
 }
 
 bool I2CMSP::i2cSlaveWrite(uint8_t reg, uint8_t*msg,  int n_bytes){
