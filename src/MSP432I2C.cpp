@@ -11,7 +11,9 @@ extern bool i2c_master = 1;
 extern bool i2c_slave = 0;
 extern uint8_t default_MSP432_address = 0x48;
 
+// Leave peripheral setup to the configured constructor.
 MSP432I2C::MSP432I2C(){};
+// Select the pins and configure the eUSCI peripheral for master or slave mode.
 MSP432I2C::MSP432I2C(uint32_t base_, const eUSCI_I2C_MasterConfig* config_, bool mode_){
     MSP432I2C::device_address = default_MSP432_address;
     MSP432I2C::base = base_;
@@ -67,9 +69,11 @@ MSP432I2C::MSP432I2C(uint32_t base_, const eUSCI_I2C_MasterConfig* config_, bool
             puts("ERROR: invalid EUSCI base specification");
     }
 
+    // Route the selected GPIO pins to the eUSCI peripheral.
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SDA[0], SDA[1], GPIO_PRIMARY_MODULE_FUNCTION);
     MAP_GPIO_setAsPeripheralModuleFunctionOutputPin(SCL[0], SCL[1], GPIO_PRIMARY_MODULE_FUNCTION);
 
+    // Apply the selected mode before enabling the I2C module.
     if(mode == i2c_master){
         MAP_I2C_initMaster(base, &config);
         MAP_I2C_enableInterrupt(base, tx_interrupt);
@@ -88,21 +92,25 @@ MSP432I2C::MSP432I2C(uint32_t base_, const eUSCI_I2C_MasterConfig* config_, bool
     //MAP_Interrupt_enableInterrupt(serial_interrupt);
 }
 
+// Disable the I2C peripheral when the object is destroyed.
 MSP432I2C::~MSP432I2C(){
     MAP_I2C_disableModule(MSP432I2C::base);
 }
 
+// Send START and wait until the controller clears the request.
 void MSP432I2C::masterWriteStart(){
     MAP_I2C_masterSendStart(base);
     while(MAP_I2C_masterIsStartSent(base) == EUSCI_B_I2C_SENDING_START);
 }
 
+// Send STOP, wait for it to complete, and clear its flag.
 void MSP432I2C::masterWriteStop(){
     instance->CTLW0 |= 0x0004;      // send STOP
     while(instance->CTLW0 & 4);     // wait until STOP is sent
     instance->IFG &= ~8;            // clear STOP interrupt flag
 }
 
+// Cache the target address and program it into the peripheral.
 void MSP432I2C::masterSelectSlave(uint8_t slave_address_){
     slave_address = slave_address_;
 
@@ -111,6 +119,7 @@ void MSP432I2C::masterSelectSlave(uint8_t slave_address_){
     //instance->I2CSA = slave_address_;    // set slave address (option 2)
 }
 
+// Wait for the transmit buffer, then queue the target register address.
 void MSP432I2C::masterSelectRegister(uint8_t reg){
     // Transmit the slave's register address
     while(!(instance->IFG & 2));    // wait until ready to transmit
@@ -118,6 +127,7 @@ void MSP432I2C::masterSelectRegister(uint8_t reg){
     instance->TXBUF = reg;      // send memory address to slave
 }
 
+// Write a register address and one data byte in a single transaction.
 void MSP432I2C::masterWrite(uint8_t slave_address_, uint8_t reg, uint8_t tx_msg){
     slave_address = slave_address_;
 
@@ -144,6 +154,7 @@ void MSP432I2C::masterWrite(uint8_t slave_address_, uint8_t reg, uint8_t tx_msg)
     instance->IFG &= ~8;            // clear STOP interrupt flag
 }
 
+// Write a register address followed by the caller's data bytes.
 void MSP432I2C::masterWriteMulti(uint8_t slave_address_, uint8_t reg, uint8_t* tx_msg, int n_bytes){
     slave_address = slave_address_;
 
@@ -152,6 +163,7 @@ void MSP432I2C::masterWriteMulti(uint8_t slave_address_, uint8_t reg, uint8_t* t
 
     while(MAP_I2C_masterIsStopSent(base) == EUSCI_B_I2C_SENDING_STOP);
 
+    // Keep the transaction open while sending the register address and payload.
     MAP_I2C_masterSendMultiByteStart(base, reg);
     for(int ii = 0; ii < n_bytes; ii++){
         MAP_I2C_masterSendMultiByteNext(base, tx_msg[ii]);
@@ -159,6 +171,7 @@ void MSP432I2C::masterWriteMulti(uint8_t slave_address_, uint8_t reg, uint8_t* t
     MAP_I2C_masterSendMultiByteStop(base);
 }
 
+// Select a register and use a repeated START to receive one byte.
 uint8_t MSP432I2C::masterRead(uint8_t slave_address, uint8_t reg){
     uint8_t rx_msg;
 
@@ -189,6 +202,7 @@ uint8_t MSP432I2C::masterRead(uint8_t slave_address, uint8_t reg){
     return rx_msg;
 }
 
+// Select a register and use a repeated START to receive multiple bytes.
 void MSP432I2C::masterReadMulti(uint8_t slave_address_, uint8_t reg, uint8_t* rx_msg, int n_bytes){
     slave_address = slave_address_;
 
@@ -210,6 +224,7 @@ void MSP432I2C::masterReadMulti(uint8_t slave_address_, uint8_t reg, uint8_t* rx
     instance->CTLW0 |= 0x0002;      // generate RESTART and send slave address
     while(instance->CTLW0 & 2);     // wait until restart is sent
 
+     // Request STOP before reading the final byte so the controller can end the transfer.
      for(int ii = 0; ii < n_bytes; ii++){
          if(ii == (n_bytes-1)){
              instance->CTLW0 |= 0x0004; // setup to generate STOP after last byte is received
@@ -226,6 +241,7 @@ void MSP432I2C::masterReadMulti(uint8_t slave_address_, uint8_t reg, uint8_t* rx
      }
 }
 
+// Use the argument as the target address for a write transaction with no payload.
 void MSP432I2C::masterWriteByte(uint8_t byte){
     // Byte should be 7 bits at most to allow one bit for read or write
     instance->I2CSA = byte;    // set slave address
@@ -238,6 +254,7 @@ void MSP432I2C::masterWriteByte(uint8_t byte){
     instance->IFG &= ~8;            // clear STOP interrupt flag
 }
 
+// Use the argument as the target address and request START and STOP in receive mode.
 void MSP432I2C::masterWriteAsRead(uint8_t byte){
     // Byte should be 7 bits at most to allow one bit for read or write
     instance->I2CSA = byte;    // set slave address
@@ -250,6 +267,7 @@ void MSP432I2C::masterWriteAsRead(uint8_t byte){
     instance->IFG &= ~8;            // clear STOP interrupt flag
 }
 
+// Set the target address from reg and wait for a byte without issuing START.
 uint8_t MSP432I2C::masterReadRegister(uint8_t reg){
     uint8_t rx_msg;
 
@@ -282,8 +300,12 @@ uint8_t MSP432I2C::masterReadRegister(uint8_t reg){
     return rx_msg;
 }
 
+// Provide a placeholder for slave-mode transmission.
 void MSP432I2C::slaveWrite(uint8_t reg, uint8_t*msg,  int n_bytes){}
 
+// Return the cached target address.
 uint8_t MSP432I2C::getSlaveAddress(void){return slave_address;}
+// Return the peripheral base address.
 uint32_t MSP432I2C::getBase(void){return base;}
+// Return the peripheral register pointer.
 EUSCI_B_Type* MSP432I2C::getInstance(void){return instance;}
