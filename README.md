@@ -12,7 +12,7 @@ After configuring SMCLK to match `i2cB1Config` in the TC74 example, create the b
 
 ```cpp
 MSP432I2C I2CB1(EUSCI_B1_BASE, &i2cB1Config, i2c_master);
-uint8_t raw_temperature = I2CB1.masterRead(0x72, 0x00);
+uint8_t raw_temperature = I2CB1.i2cMasterRead(0x72, 0x00);
 ```
 
 ## Examples

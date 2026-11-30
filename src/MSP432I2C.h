@@ -34,14 +34,14 @@ public:
     void masterWriteStop(void);
     void masterSelectSlave(uint8_t slave_address_);
     void masterSelectRegister(uint8_t reg);
-    void masterWrite(uint8_t slave_address_, uint8_t reg, uint8_t tx_msg);
-    void masterWriteMulti(uint8_t slave_address_, uint8_t reg, uint8_t* tx_msg, int n_bytes);
+    void i2cMasterWrite(uint8_t slave_address, uint8_t register_address, uint8_t tx_byte);
+    void i2cMasterWrite(uint8_t slave_address, uint8_t register_address, uint8_t* tx_bytes, int n_tx_bytes);
     void masterWriteRepeated(uint8_t slave_address_);         // TODO
     void masterWriteRepeatedMulti(void);    // TODO
 
 
-    uint8_t masterRead(uint8_t slave_address_, uint8_t reg);
-    void masterReadMulti(uint8_t slave_address_, uint8_t reg, uint8_t* rx_msg,  int n_bytes);
+    uint8_t i2cMasterRead(uint8_t slave_address, uint8_t register_address);
+    void i2cMasterRead(uint8_t slave_address, uint8_t register_address, uint8_t* rx_bytes, int n_rx_bytes);
     void slaveWrite(uint8_t reg, uint8_t* tx_msg,  int n_bytes);
 
     // Non-Standard I2C Methods
@@ -62,7 +62,7 @@ private:
     int mode;
     uint8_t device_address;
     uint8_t slave_address;
-    EUSCI_B_Type* instance;
+    EUSCI_B_Type* p_bus;
     eUSCI_I2C_MasterConfig config;
     int SDA[2];
     int SCL[2];

@@ -47,7 +47,7 @@ int main(void){
         MAP_Timer_A_clearCaptureCompareInterrupt(
             TIMER_A0_BASE, TIMER_A_CAPTURECOMPARE_REGISTER_0);
 
-        uint8_t raw_temperature = I2CB1.masterRead(tc74_address, temp_reg);
+        uint8_t raw_temperature = I2CB1.i2cMasterRead(tc74_address, temp_reg);
 
         // The TC74 sends a signed 8-bit temperature in whole degrees Celsius.
         int temperature = raw_temperature;

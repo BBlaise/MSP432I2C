@@ -49,7 +49,7 @@ int main(void){
             TIMER_A0_BASE, TIMER_A_CAPTURECOMPARE_REGISTER_0);
 
         uint8_t rx_bytes[2] = {};
-        I2CB1.masterReadMulti(mcp9808_address, T_A, rx_bytes, 2);
+        I2CB1.i2cMasterRead(mcp9808_address, T_A, rx_bytes, 2);
 
         // The sensor sends the high byte first. Bits 15:13 are alert flags.
         uint16_t TA = (static_cast<uint16_t>(rx_bytes[0]) << 8) | rx_bytes[1];
